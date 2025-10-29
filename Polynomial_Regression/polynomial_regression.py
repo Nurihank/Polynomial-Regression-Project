@@ -12,26 +12,28 @@ from datetime import datetime      # Zaman damgası için
 data = pd.read_csv('data/student_performance.csv')
 
 # veri temizleme işlemi yapılacak
-print(f"Eksik değerler temizleniyor...")
+print(f"Eksik değerler ve anormal değerler temizleniyor")
 df_clean = data.dropna(subset=['Study_Hours', 'Test_Score', 'Age', 'Attendance(%)'])
 df_clean = df_clean[
     (df_clean['Test_Score'] <= 100) & (df_clean['Test_Score'] >= 0) &
     (df_clean['Attendance(%)'] <= 100) & (df_clean['Attendance(%)'] >= 0) &
-    (df_clean['Study_Hours'] >= 0) & (df_clean['Study_Hours'] <= 25) &
+    (df_clean['Study_Hours'] >= 0) & (df_clean['Study_Hours'] <= 24) &
     (df_clean['Age'] >= 15) & (df_clean['Age'] <= 30)
 ]
 print(f"Temiz veri: {len(df_clean)} öğrenci kaldı")
 
 
 features = ['Age', 'Study_Hours', 'Attendance(%)'] #Bağımsız değişkenler
-X = df_clean[features].values #Bağımsız değişkenler (3 özellik)
+X = df_clean[features].values #Bağımsız değişkenler 
 y = df_clean['Test_Score'].values #Bağımlı değişken
 
+#genel denemelerim sonucu test_size 0.2 3.derece polinom en iyi sonucu verdi
 #optimized parametreler= 0.05 ,12345
-test_size = 0.05    
-random_state = 12345   
 
-x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=0.05, random_state=42)
+test_size = 0.5
+random_state = 42
+
+x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=random_state)
 
 
 output_main_folder = "output"   #Görsellerin kaydetmek çin ana klasör
@@ -65,7 +67,7 @@ for i, degree in enumerate(degrees):
 
     #Model eğitimi
     model = LinearRegression()
-    model.fit(x_train_poly, y_train)
+    model.fit(x_train_poly, y_train) #dönüşmüş eğitim verisi ile modeli eğitiyoruz
 
     #Tahmin - Hem eğitim hem test için
     y_train_pred = model.predict(x_train_poly) #eğitim verisi tahmini
@@ -86,8 +88,8 @@ for i, degree in enumerate(degrees):
     r2_diff = train_r2 - test_r2
     mse_diff = test_mse - train_mse
     
-    print(f"📊 R² Farkı (Eğitim-Test): {r2_diff:.4f}")
-    print(f"📊 MSE Farkı (Test-Eğitim): {mse_diff:.4f}")
+    print(f"R² Farkı (Eğitim-Test): {r2_diff:.4f}")
+    print(f"MSE Farkı (Test-Eğitim): {mse_diff:.4f}")
     
     # Sonuçları saklıyoruz 
     models.append((poly, model))
@@ -96,7 +98,7 @@ for i, degree in enumerate(degrees):
 
 print("\n" + "="*60)
 
-fig1, axes1 = plt.subplots(2, 3, figsize=(12, 8))  # Küçültüldü
+fig1, axes1 = plt.subplots(2, 3, figsize=(12, 8))  
 fig1.suptitle('Model Performansı', fontsize=14, fontweight='bold')
 
 for i, degree in enumerate(degrees):
@@ -136,6 +138,45 @@ plt.show()
 
 print("\n" + "="*60)
 
+# Overfitting Analiz Tablosu
+print("\nOVERFITTING ANALİZ TABLOSU:")
+print("="*90)
+print(f"{'Derece':<7} {'Train R²':<9} {'Test R²':<9} {'R² Fark':<9} {'Train MSE':<10} {'Test MSE':<10} {'MSE Fark':<10} {'Durum':<15}")
+print("-"*90)
+
+best_degree = 1
+best_test_r2 = 0
+overfitting_count = 0
+
+for i, degree in enumerate(degrees):
+    train_r2 = r2_scores[i][0]
+    test_r2 = r2_scores[i][1]
+    train_mse = mse_scores[i][0]
+    test_mse = mse_scores[i][1]
+    r2_diff = train_r2 - test_r2
+    mse_diff = test_mse - train_mse
+
+    # r^2 performansına göre en iyi modeli belirliyor
+    if test_r2 > best_test_r2:
+        best_test_r2 = test_r2
+        best_degree = degree
+    
+    # Overfitting durumu belirle
+    if r2_diff > 0.1:
+        status = "🚨 Ciddi OF"
+        overfitting_count += 1
+    elif r2_diff > 0.05:
+        status = "⚠️ Hafif Risk"
+    else:
+        status = "✅ İyi"
+    
+    print(f"{degree:<7} {train_r2:<9.3f} {test_r2:<9.3f} {r2_diff:<9.3f} {train_mse:<10.1f} {test_mse:<10.1f} {mse_diff:<10.1f} {status:<15}")
+
+#SONUÇLAR
+print("\n" + "="*90)
+print("OVERFITTING ANALİZ SONUÇLARI:")
+print("-"*50)
+print(f"En İyi Test Performansı: {best_degree}. derece (Test R² = {best_test_r2:.3f})")
 
 # OVERFITTING ANALİZ GRAFİĞİ
 fig2, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))  # Küçültüldü
@@ -182,45 +223,6 @@ plt.savefig(image_path, dpi=300, bbox_inches='tight')
 
 plt.show()
 
-# Overfitting Analiz Tablosu
-print("\nOVERFITTING ANALİZ TABLOSU:")
-print("="*90)
-print(f"{'Derece':<7} {'Train R²':<9} {'Test R²':<9} {'R² Fark':<9} {'Train MSE':<10} {'Test MSE':<10} {'MSE Fark':<10} {'Durum':<15}")
-print("-"*90)
-
-best_degree = 1
-best_test_r2 = 0
-overfitting_count = 0
-
-for i, degree in enumerate(degrees):
-    train_r2 = r2_scores[i][0]
-    test_r2 = r2_scores[i][1]
-    train_mse = mse_scores[i][0]
-    test_mse = mse_scores[i][1]
-    r2_diff = train_r2 - test_r2
-    mse_diff = test_mse - train_mse
-
-    # r^2 performansına göre en iyi modeli belirliyor
-    if test_r2 > best_test_r2:
-        best_test_r2 = test_r2
-        best_degree = degree
-    
-    # Overfitting durumu belirle
-    if r2_diff > 0.1:
-        status = "🚨 Ciddi OF"
-        overfitting_count += 1
-    elif r2_diff > 0.05:
-        status = "⚠️ Hafif Risk"
-    else:
-        status = "✅ İyi"
-    
-    print(f"{degree:<7} {train_r2:<9.3f} {test_r2:<9.3f} {r2_diff:<9.3f} {train_mse:<10.1f} {test_mse:<10.1f} {mse_diff:<10.1f} {status:<15}")
-
-# ÖNERİLER VE SONUÇLAR
-print("\n" + "="*90)
-print("OVERFITTING ANALİZ SONUÇLARI:")
-print("-"*50)
-print(f"En İyi Test Performansı: {best_degree}. derece (Test R² = {best_test_r2:.3f})")
 
 
 # Model karmaşıklık analizi
@@ -235,10 +237,6 @@ print("-"*40)
 for i, degree in enumerate(degrees):
     print(f"{degree}. derece: {feature_counts[i]} özellik")
 
-# R^2 göre performansına göre öneri
-print(f"\nÖNERİ:")
-print(f"   • En güvenli seçim: {best_degree}. derece polinom")
-print(f"   • En yüksek test performansı: {best_test_r2:.3f}")
 
 # Study_Hours ve Attendance(%) için grid oluştur
 study_hours_range = np.linspace(X[:, 1].min(), X[:, 1].max(), 30)  # Study_Hours
@@ -304,57 +302,48 @@ for i, degree in enumerate(degrees):
     plt.show()
 
 print("\n" + "="*80)
-print("🎯 İNTERAKTİF TAHMİN SİSTEMİ")
+print("TAHMİN")
 print("="*80)
-print("Tüm modeller eğitildi! Şimdi istediğin değerlerle tahmin yapabilirsin.")
-print(f"Mevcut modeller: {degrees} derece polinomlar")
-print(f"En iyi model: {best_degree}. derece (Test R² = {best_test_r2:.3f})")
 
 def interactive_prediction():
-    """Kullanıcıdan girdi alarak tahmin yapan interaktif fonksiyon"""
-    
-    print(f"\nVeri aralıkları:")
     print(f"  • Yaş: {X[:, 0].min():.1f} - {X[:, 0].max():.1f}")
     print(f"  • Çalışma Saati: {X[:, 1].min():.1f} - {X[:, 1].max():.1f}")
-    print(f"  • Devam Oranı % : {X[:, 2].min():.1f} - {X[:, 2].max():.1f}")
+    print(f"  • Devam Oranı %: {X[:, 2].min():.1f} - {X[:, 2].max():.1f}")
     
     
     while True:
         try:
             print("\n" + "-"*50)
-            print("YENİ TAHMİN İÇİN DEĞERLER GİRİN:")
+            print("TAHMİN İÇİN DEĞERLER GİRİN:")
             
-            # Kullanıcıdan değerleri al
-            age = float(input(f"Yaş ({X[:, 0].min():.0f}-{X[:, 0].max():.0f}): "))
-            study_hours = float(input(f"Günlük Çalışma Saati ({X[:, 1].min():.1f}-{X[:, 1].max():.1f}): "))
-            attendance = float(input(f"Devam Oranı  ({X[:, 2].min():.0f}-{X[:, 2].max():.0f}): "))
+            age = float(input(f"Yaş (örn: 18-25): "))
+            study_hours = float(input(f"Günlük Çalışma Saati (0-24): "))
+            attendance = float(input(f"Devam Oranı % (50-100): "))
             
-            # Değerleri kontrol et
-            if not (X[:, 0].min() <= age <= X[:, 0].max()):
-                print(f"⚠️ Yaş değeri aralık dışında! ({X[:, 0].min():.0f}-{X[:, 0].max():.0f})")
+          
+            
+            if not (0 <= study_hours <= 24):
+                print(f"Çalışma saati 0-24 saat arasında olmalı! Girilen: {study_hours}")
                 continue
-            if not (X[:, 1].min() <= study_hours <= X[:, 1].max()):
-                print(f"⚠️ Çalışma saati aralık dışında! ({X[:, 1].min():.1f}-{X[:, 1].max():.1f})")
-                continue
-            if not (X[:, 2].min() <= attendance <= X[:, 2].max()):
-                print(f"⚠️ Devam oranı aralık dışında! ({X[:, 2].min():.0f}-{X[:, 2].max():.0f})")
+                
+            if not (50 <= attendance <= 100):
+                print(f"Devam oranı 50-100% arasında olmalı! Girilen: {attendance}")
                 continue
             
-            # Tahmin verisini hazırla
             user_input = np.array([[age, study_hours, attendance]])
             
-            print(f"\n📊 GİRİLEN DEĞERLER:")
+            print(f"\nGİRİLEN DEĞERLER:")
             print(f"  • Yaş: {age}")
             print(f"  • Günlük Çalışma Saati: {study_hours}")
-            print(f"  • Devam Oranı %: {attendance} (Devamsızlık: {100-attendance:.1f}%)")
+            print(f"  • Devam Oranı %: {attendance}")
             
-            print(f"\n🎯 TÜM MODEL TAHMİNLERİ:")
+            print(f"\nTÜM MODEL TAHMİNLERİ:")
             print("-" * 70)
             print(f"{'Derece':<8} {'Tahmin':<10} {'Test R²':<10} {'Test MSE':<10}")
             print("-" * 70)
             
             predictions = []
-            reliable_predictions = []  # Sadece güvenilir modeller (R² > 0.7)
+
             
             for i, degree in enumerate(degrees):
                 poly, model = models[i]
@@ -373,10 +362,7 @@ def interactive_prediction():
                 # Tahmin değerini 0-100 arasında sınırla
                 prediction_bounded = max(0, min(100, prediction))
                 
-                # Güvenilir modelleri ayır (R² > 0.7 ve 5. derece altı)
-                if test_r2 > 0.7 and degree <= 4:
-                    reliable_predictions.append(prediction_bounded)
-                
+              
                 print(f"{degree:<8} {prediction_bounded:<10.1f} {test_r2:<10.3f} {test_mse:<10.1f}")
             
             # En iyi model tahmini
@@ -388,21 +374,6 @@ def interactive_prediction():
             print(f"EN İYİ MODEL TAHMİNİ ({best_degree}. derece):")
             print(f"Beklenen Test Skoru: {best_prediction_bounded:.1f}")
             
-            # Performans yorumu
-            if best_prediction_bounded >= 90:
-                performance = "Mükemmel 🌟"
-            elif best_prediction_bounded >= 80:
-                performance = "Çok İyi 👍"
-            elif best_prediction_bounded >= 70:
-                performance = "İyi 👌"
-            elif best_prediction_bounded >= 60:
-                performance = "Orta 😐"
-            elif best_prediction_bounded >= 50:
-                performance = "Geçer 😕"
-            else:
-                performance = "Zayıf 😞"
-            
-            print(f"   Performans Değerlendirmesi: {performance}")
             print(f"   Model Güvenilirliği: Test R² = {r2_scores[best_model_idx][1]:.3f}")
             
             # Devam etmek istiyor mu?
@@ -410,28 +381,16 @@ def interactive_prediction():
             continue_prediction = input("Başka bir tahmin yapmak ister misin? (e/h): ").lower()
             
             if continue_prediction not in ['e', 'evet', 'yes', 'y']:
-                print("İnteraktif tahmin sistemi kapatılıyor...")
+                
                 break
                 
         except ValueError:
-            print("❌ Hatalı giriş! Lütfen sayısal değer girin.")
+            print("Hatalı giriş! Lütfen sayısal değer girin.")
         except KeyboardInterrupt:
-            print("\n\nSistem kapatılıyor...")
             break
         except Exception as e:
-            print(f"❌ Beklenmedik hata: {e}")
+            print(f"Hata oluştu: {e}")
 
-# İnteraktif tahmin sistemini başlat
 interactive_prediction()
 
-print("\n" + "="*80)
-print("✅ POLYNOMIAL REGRESSION ANALİZİ TAMAMLANDI!")
-print("="*80)
-print("📊 Yapılan İşlemler:")
-print("  • 6 farklı derece polinom modeli eğitildi")
-print("  • Overfitting analizi yapıldı")
-print("  • Tüm görseller kaydedildi")
-print("  • İnteraktif tahmin sistemi kullanıldı")
-print(f"\n📁 Tüm çıktılar: {os.path.abspath(output_folder)}")
-print("="*80)
 
